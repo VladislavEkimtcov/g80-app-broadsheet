@@ -1,0 +1,2 @@
+{"id":"broadsheet","name":"Broadsheet","version":1,"exec":"bin/broadsheet","icon":"data/icon.png",
+ "protocol":"g80app/1","min_free_mb":24,"order":30,"lang":["en"]}
