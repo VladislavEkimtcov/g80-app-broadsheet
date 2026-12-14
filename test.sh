@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# test.sh — Host tests + target build check for apps/broadsheet/. Exit 0 = all pass.
+# test.sh — Host tests + target build check for g80-app-broadsheet. Exit 0 = all pass.
 set -euo pipefail
 D="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-APPS="$(dirname "$D")"
-REPO="$(dirname "$APPS")"
-B="$APPS/build/host/broadsheet"
-G80_FW_DIR="${G80_FW_DIR:-$HOME/Downloads/NaU/2017_G80_9_2_in_touch_USA_unpacked}"
-export G80_FONT_DIR="${G80_FONT_DIR:-$G80_FW_DIR/rootfs/usr/share/fonts}"
+B="$D/build/host/broadsheet"
+if [ -n "${G80_FW_DIR:-}" ]; then
+    export G80_FONT_DIR="${G80_FONT_DIR:-$G80_FW_DIR/rootfs/usr/share/fonts}"
+fi
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
@@ -14,11 +13,10 @@ echo "== build host"
 "$D/build.sh" host
 
 echo "== unit & spec tests (ASan/UBSan)"
-REAL_DATA="$REPO/build/images/broadsheet_sd/g80news/data"
-if [ -d "$REAL_DATA" ]; then
-    BS_REAL_BUNDLE="$REAL_DATA" "$B/test_broadsheet"
+if [ -n "${BS_REAL_BUNDLE:-}" ] && [ -d "$BS_REAL_BUNDLE" ]; then
+    BS_REAL_BUNDLE="$BS_REAL_BUNDLE" "$B/test_broadsheet"
 else
-    "$B/test_broadsheet"
+    env -u BS_REAL_BUNDLE "$B/test_broadsheet"
 fi
 
 echo "== headless rendering & interaction tests"

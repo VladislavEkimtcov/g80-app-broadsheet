@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Broadsheet launcher icon: crisp folded broadsheet newspaper, white line art on transparent 140x140 PNG.
 
-    python3 apps/broadsheet/make_icon.py <out.png>
+    python3 make_icon.py <out.png>
 
 Drawn with Pillow at 4x and downsampled (anti-aliasing). Deterministic output.
 """

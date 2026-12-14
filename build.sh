@@ -1,37 +1,32 @@
 #!/usr/bin/env bash
-# build.sh — Broadsheet C app (apps/broadsheet/).
-#   apps/broadsheet/build.sh          target: apps/build/broadsheet/{app.json,bin/broadsheet,data/icon.png[,data/fonts/*.ttf]}
-#   apps/broadsheet/build.sh host     host:   apps/build/host/broadsheet/{broadsheet,test_broadsheet}
+# build.sh — Broadsheet C app.
+#   ./build.sh               target: build/broadsheet/{app.json,bin/broadsheet,data/icon.png,data/fonts/*.ttf}
+#   ./build.sh host          host:   build/host/broadsheet/{broadsheet,test_broadsheet}
 set -euo pipefail
 D="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-APPS="$(dirname "$D")"
-REPO="$(dirname "$APPS")"
-# shellcheck source=../tools/toolchain.sh
-source "$APPS/tools/toolchain.sh"
-SDK="$APPS/sdk"
+G80_PLATFORM="${G80_PLATFORM:-$D/../g80-platform}"
+# shellcheck source=../g80-platform/tools/toolchain.sh
+source "$G80_PLATFORM/tools/toolchain.sh"
+SDK="$G80_PLATFORM/sdk/c"
 SRCS=(bs_app bs_model bs_json bs_store bs_jpeg bs_text bs_video)
 TEST_SRCS=(test_broadsheet bs_model bs_json bs_store bs_jpeg bs_text bs_video)
 what="${1:-target}"
 
 copy_fonts() {
     local dst="$1"
-    local src=""
-    for cand in "$D/fonts" "$REPO/broadsheet/fonts" "$HOME/livingroom-tv/broadsheet-news-tv/assets/fonts"; do
-        if [ -d "$cand" ] && ls "$cand"/*.ttf >/dev/null 2>&1; then
-            src="$cand"
-            break
-        fi
-    done
-    if [ -n "$src" ]; then
-        mkdir -p "$dst"
-        cp -f "$src"/*.ttf "$dst/"
-        [ -f "$src/OFL.txt" ] && cp -f "$src/OFL.txt" "$dst/"
+    local src="$D/fonts"
+    if [ ! -d "$src" ] || ! ls "$src"/*.ttf >/dev/null 2>&1; then
+        echo "build.sh: missing Newsreader fonts in $src" >&2
+        exit 1
     fi
+    mkdir -p "$dst"
+    cp -f "$src"/*.ttf "$dst/"
+    [ -f "$src/OFL.txt" ] && cp -f "$src/OFL.txt" "$dst/"
 }
 
 build_target() {
-    local out="$APPS/build/broadsheet" objs=() s
-    [ -f "$APPS/build/sdk/libg80app.a" ] || "$SDK/build.sh" target
+    local out="$D/build/broadsheet" objs=() s
+    [ -f "$G80_PLATFORM/build/sdk/libg80app.a" ] || "$G80_PLATFORM/build.sh"
     mkdir -p "$out/obj" "$out/bin" "$out/data"
     for s in "${SRCS[@]}"; do
         xcc -c "$D/$s.c" -I"$D" $("$SDK/flags.sh" target-cflags) -o "$out/obj/$s.o"
@@ -49,8 +44,8 @@ build_target() {
 }
 
 build_host() {
-    local out="$APPS/build/host/broadsheet" srcs=() tsrcs=() s
-    [ -f "$APPS/build/host/sdk/libg80app.a" ] || "$SDK/build.sh" host
+    local out="$D/build/host/broadsheet" srcs=() tsrcs=() s
+    [ -f "$G80_PLATFORM/build/host/sdk/libg80app.a" ] || "$G80_PLATFORM/build.sh"
     mkdir -p "$out/data"
     for s in "${SRCS[@]}"; do srcs+=("$D/$s.c"); done
     for s in "${TEST_SRCS[@]}"; do tsrcs+=("$D/$s.c"); done
