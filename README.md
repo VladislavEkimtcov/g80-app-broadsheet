@@ -25,6 +25,22 @@ Optional environment variables for `./test.sh`:
 - `G80_FW_DIR`: path to an unpacked head-unit firmware directory (exports `G80_FONT_DIR=$G80_FW_DIR/rootfs/usr/share/fonts`; without it the app falls back to its built-in sans).
 - `BS_REAL_BUNDLE`: path to a real Broadsheet news bundle directory to exercise the parser and JPEG decoder on real articles.
 
+## Releasing
+
+1. Bump [`VERSION`](VERSION) to `X.Y.Z`, commit, tag `vX.Y.Z`, and push the tag:
+
+   ```bash
+   git tag vX.Y.Z
+   git push origin main vX.Y.Z
+   ```
+
+   The release workflow checks that the tag equals `v$(cat VERSION)`, runs `./test.sh` and `./package.sh`, and attaches `dist/broadsheet-X.Y.Z.g80pkg` to the GitHub Release.
+2. List the release in `g80-source` with:
+
+   ```bash
+   tools/g80source.py add <Release asset URL>
+   ```
+
 ## Credits
 
 The Newsreader fonts in [`fonts/`](fonts) are by Production Type, licensed under the SIL Open Font License 1.1 (see [`fonts/OFL.txt`](fonts/OFL.txt)).
