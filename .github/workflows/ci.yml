@@ -26,6 +26,9 @@ jobs:
       - name: Install llvm and lld
         run: brew install llvm lld
 
+      - name: Install Pillow (headless rendering tests)
+        run: python3 -m pip install --break-system-packages pillow
+
       - name: Cache sysroot debs
         uses: actions/cache@v4
         with:
