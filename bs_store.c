@@ -471,12 +471,14 @@ static void sb_str(strbuf *sb, const char *s)
 static void sb_quote(strbuf *sb, const char *s)
 {
     char tmp[1024];
+    tmp[0] = 0;                 /* g80j_quote appends at the buffer's first NUL: start empty */
     size_t need = g80j_quote(tmp, sizeof tmp, s ? s : "");
     if (need < sizeof tmp) {
         sb_append(sb, tmp, need);
     } else {
         char *big = malloc(need + 1);
         if (!big) { sb->err = 1; return; }
+        big[0] = 0;
         g80j_quote(big, need + 1, s ? s : "");
         sb_append(sb, big, need);
         free(big);

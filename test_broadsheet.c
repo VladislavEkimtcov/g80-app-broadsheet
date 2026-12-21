@@ -281,6 +281,47 @@ static void test_video_cmd(void)
     CHECK(has_ff && has_x && !has_alsa);
 }
 
+/* Fill the stack below the caller with junk, so a callee's uninitialised stack buffer is not zero by luck. */
+static void __attribute__((noinline)) dirty_stack(void)
+{
+    volatile char junk[16384];
+    for (size_t i = 0; i < sizeof junk; i++) junk[i] = (char)(0x40 + (i % 31));
+}
+
+/* library.json keeps the story ids: sb_quote once passed an uninitialised buffer to g80j_quote, which appends
+ * at the buffer's first NUL, so the ids came out as stack junk (CI, 2026-12-21; luckily zero on the Mac). */
+static void test_library_save(void)
+{
+    char libp[600];
+    snprintf(libp, sizeof libp, "/tmp/bs_lib_test_%d.json", (int)getpid());
+    unlink(libp);
+    bs_store *st = bs_store_open(NULL, NULL, libp, "/nonexistent-broadsheet-data");
+    CHECK(st != NULL);
+    bs_store_mark_read(st, "s1", 1, 0);
+    bs_store_set_progress(st, "s1", 0.25, 0);
+    st->has_last_story = 1;
+    st->last_section = 0;
+    snprintf(st->last_story_id, sizeof st->last_story_id, "s1");
+    dirty_stack();
+    CHECK(bs_store_save_library(st, 1) == 0);
+    bs_store_free(st);
+
+    char buf[4096] = "";
+    FILE *f = fopen(libp, "rb");
+    CHECK(f != NULL);
+    size_t n = fread(buf, 1, sizeof buf - 1, f);
+    fclose(f);
+    buf[n] = 0;
+    CHECK(strstr(buf, "\"read\": [\"s1\"]") != NULL);
+    CHECK(strstr(buf, "\"s1\": 0.2500") != NULL);
+    CHECK(strstr(buf, "\"id\": \"s1\"") != NULL);
+
+    st = bs_store_open(NULL, NULL, libp, "/nonexistent-broadsheet-data");   /* and it reads back */
+    CHECK(st != NULL && bs_store_is_read(st, "s1") && bs_store_get_progress(st, "s1") == 0.25);
+    bs_store_free(st);
+    unlink(libp);
+}
+
 static void test_real_bundle_if_present(void)
 {
     const char *real_dir = getenv("BS_REAL_BUNDLE");
@@ -344,6 +385,7 @@ int main(void)
     test_palette_wcag();
     test_json();
     test_video_cmd();
+    test_library_save();
     test_real_bundle_if_present();
     printf("test_broadsheet: %d checks passed\n", g_checks);
     return 0;
