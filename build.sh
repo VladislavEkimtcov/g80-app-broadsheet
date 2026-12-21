@@ -5,6 +5,7 @@
 set -euo pipefail
 D="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 G80_PLATFORM="${G80_PLATFORM:-$D/../g80-platform}"
+G80_SAFETY="${G80_SAFETY:-$D/../g80-safety}"
 # shellcheck source=../g80-platform/tools/toolchain.sh
 source "$G80_PLATFORM/tools/toolchain.sh"
 SDK="$G80_PLATFORM/sdk/c"
@@ -27,13 +28,14 @@ copy_fonts() {
 build_target() {
     local out="$D/build/broadsheet" objs=() s
     [ -f "$G80_PLATFORM/build/sdk/libg80app.a" ] || "$G80_PLATFORM/build.sh"
+    [ -f "$G80_SAFETY/build/target/libg80safety.a" ] || "$G80_SAFETY/build.sh" target
     mkdir -p "$out/obj" "$out/bin" "$out/data"
     for s in "${SRCS[@]}"; do
-        xcc -c "$D/$s.c" -I"$D" $("$SDK/flags.sh" target-cflags) -o "$out/obj/$s.o"
+        xcc -c "$D/$s.c" -I"$D" $("$SDK/flags.sh" target-cflags) $("$G80_SAFETY/flags.sh" target-cflags) -o "$out/obj/$s.o"
         objs+=("$out/obj/$s.o")
     done
     # shellcheck disable=SC2046
-    xlink "$out/bin/broadsheet.tmp" "${objs[@]}" "$("$SDK/flags.sh" target-lib)" -- $("$SDK/flags.sh" target-xlibs)
+    xlink "$out/bin/broadsheet.tmp" "${objs[@]}" "$("$G80_SAFETY/flags.sh" target-lib)" "$("$SDK/flags.sh" target-lib)" -- $("$SDK/flags.sh" target-xlibs)
     mv -f "$out/bin/broadsheet.tmp" "$out/bin/broadsheet"
     rm -rf "$out/obj"
     cp "$D/app.json" "$out/app.json"
@@ -46,11 +48,13 @@ build_target() {
 build_host() {
     local out="$D/build/host/broadsheet" srcs=() tsrcs=() s
     [ -f "$G80_PLATFORM/build/host/sdk/libg80app.a" ] || "$G80_PLATFORM/build.sh"
+    [ -f "$G80_SAFETY/build/host/libg80safety.a" ] || "$G80_SAFETY/build.sh" host
     mkdir -p "$out/data"
     for s in "${SRCS[@]}"; do srcs+=("$D/$s.c"); done
     for s in "${TEST_SRCS[@]}"; do tsrcs+=("$D/$s.c"); done
     # shellcheck disable=SC2046
-    hcc -I"$D" -o "$out/broadsheet" "${srcs[@]}" $("$SDK/flags.sh" host-cflags) $("$SDK/flags.sh" host-libs)
+    hcc -I"$D" -o "$out/broadsheet" "${srcs[@]}" "$("$G80_SAFETY/flags.sh" host-lib)" \
+        $("$G80_SAFETY/flags.sh" host-cflags) $("$SDK/flags.sh" host-cflags) $("$SDK/flags.sh" host-libs)
     # shellcheck disable=SC2046
     hcc -I"$D" -o "$out/test_broadsheet" "${tsrcs[@]}" $("$SDK/flags.sh" host-cflags) $("$SDK/flags.sh" host-libs)
     copy_fonts "$out/data/fonts"

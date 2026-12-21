@@ -142,7 +142,7 @@ shot 08_back_to_front
 key back press
 S
 
-env G80_APP_DIR="$B" G80_DATA_DIR="$T/save" G80_LOG_DIR="$T/log" \
+env G80_PARKED=1 G80_APP_DIR="$B" G80_DATA_DIR="$T/save" G80_LOG_DIR="$T/log" \
     G80_BROADSHEET_DATA="$T/bundle" G80_BROADSHEET_FONTS="$B/data/fonts" \
     G80_HEADLESS="$T/run" G80_SCRIPT="$T/script.txt" "$B/broadsheet" || fail "headless run failed ($?)"
 
@@ -156,9 +156,23 @@ cmp -s "$T/run/05_options_open.png" "$T/run/06_theme_toggled.png" && fail "theme
 tail -1 "$T/run/proto.txt" | grep -q '^back-unhandled$' || fail "BACK on front must send back-unhandled"
 grep -q '"s1"' "$T/save/library.json" || fail "library.json did not record s1 as read"
 
+echo "== safety disclaimer test (not in P, passenger ack deposit)"
+mkdir -p "$T/safety_run"
+cat > "$T/safety.txt" <<'S'
+shot 01_safety_not_parked
+tap 640 455
+shot 02_after_ack
+key back press
+S
+env G80_PARKED=0 G80_SAFETY_DEPOSIT="$T/safety_ack.json" G80_APP_DIR="$B" G80_DATA_DIR="$T/save" G80_LOG_DIR="$T/log" \
+    G80_BROADSHEET_DATA="$T/bundle" G80_BROADSHEET_FONTS="$B/data/fonts" \
+    G80_HEADLESS="$T/safety_run" G80_SCRIPT="$T/safety.txt" "$B/broadsheet" || fail "safety run failed ($?)"
+[ -f "$T/safety_ack.json" ] || fail "broadsheet missing passenger_ack.json deposit"
+cmp -s "$T/safety_run/01_safety_not_parked.png" "$T/safety_run/02_after_ack.png" && fail "passenger tap did not dismiss broadsheet safety screen"
+
 echo "== empty bundle safety test"
 printf 'shot 01_empty\nkey back press\n' > "$T/empty.txt"
-env G80_APP_DIR="$T/empty_app" G80_DATA_DIR="$T/empty_save" G80_LOG_DIR="$T/log" \
+env G80_PARKED=1 G80_APP_DIR="$T/empty_app" G80_DATA_DIR="$T/empty_save" G80_LOG_DIR="$T/log" \
     G80_HEADLESS="$T/empty_run" G80_SCRIPT="$T/empty.txt" "$B/broadsheet" || fail "empty run failed"
 [ -s "$T/empty_run/01_empty.png" ] || fail "missing empty screenshot"
 tail -1 "$T/empty_run/proto.txt" | grep -q '^back-unhandled$' || fail "empty BACK must send back-unhandled"

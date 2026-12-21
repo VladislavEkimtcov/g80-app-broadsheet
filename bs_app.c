@@ -1,5 +1,6 @@
 /* bs_app.c — Broadsheet News C application for the G80 Apps launcher (libg80app). */
 #include "g80app.h"
+#include "g80_safety.h"
 #include "bs_model.h"
 #include "bs_store.h"
 #include "bs_jpeg.h"
@@ -155,7 +156,54 @@ typedef struct {
     int suppress_tap;
     int press_x, press_y;
     int last_drag_y;
+
+    g80_safety safety;
 } bs_app;
+
+static g80_safety_style broadsheet_safety_style(int light)
+{
+    g80_safety_style st = light ? g80_safety_style_light() : g80_safety_style_dark();
+    if (light) {
+        /* Match Broadsheet day editorial paper */
+        st.scrim       = 0x161412d8u;
+        st.card_bg     = 0xfcfbf7ffu;
+        st.card_border = 0xb8292fffu;
+        st.badge_bg    = 0xf5e6e6ffu;
+        st.badge_text  = 0x8f1d22ffu;
+        st.accent      = 0xb8292fffu;
+        st.title_col   = 0x141414ffu;
+        st.body_col    = 0x3b3835ffu;
+        st.hint_col    = 0x6c6660ffu;
+        st.btn_fill    = 0x141414ffu;
+        st.btn_pressed = 0x2b2927ffu;
+        st.btn_text    = 0xfcfbf7ffu;
+        st.btn_focus   = 0xb8292fffu;
+    } else {
+        /* Match Broadsheet night charcoal editorial */
+        st.scrim       = 0x070708e6u;
+        st.card_bg     = 0x161618ffu;
+        st.card_border = 0xd64545d8u;
+        st.badge_bg    = 0x331717ffu;
+        st.badge_text  = 0xff8a8affu;
+        st.accent      = 0xd64545ffu;
+        st.title_col   = 0xf4f1eaffu;
+        st.body_col    = 0xcbc6bdffu;
+        st.hint_col    = 0x908b83ffu;
+        st.btn_fill    = 0xd64545ffu;
+        st.btn_pressed = 0xa33232ffu;
+        st.btn_text    = 0xffffffffu;
+        st.btn_focus   = 0xf4f1eaffu;
+    }
+    st.body = "Do not read articles or watch video while driving. "
+              "Shift into Park (P) or confirm you are a passenger to continue.";
+    return st;
+}
+
+static void sync_safety_theme(bs_app *app)
+{
+    g80_safety_style st = broadsheet_safety_style(app->light);
+    g80_safety_set_style(&app->safety, &st);
+}
 
 /* ---------------------------------------------------------------- Helpers */
 
@@ -928,6 +976,7 @@ static void handle_action(bs_app *app, bs_action act, int payload)
     case ACT_TOGGLE_THEME:
         app->store->theme_mode = app->light ? BS_THEME_DARK : BS_THEME_LIGHT;
         app->light = resolve_light(app);
+        sync_safety_theme(app);
         app->store->lib_dirty = 1;
         bs_store_save_library(app->store, 0);
         g80_redraw(app->a);
@@ -971,6 +1020,7 @@ static void handle_action(bs_app *app, bs_action act, int payload)
     case ACT_OPT_THEME:
         app->store->theme_mode = (bs_theme_mode)payload;
         app->light = resolve_light(app);
+        sync_safety_theme(app);
         app->store->lib_dirty = 1;
         bs_store_save_library(app->store, 0);
         g80_redraw(app->a);
@@ -1719,6 +1769,7 @@ static void on_draw(g80_app *a, cairo_t *cr, void *ud)
     else if (app->view == VIEW_VIDEO) draw_video_view(app, cr, p);
 
     if (app->options_open) draw_options(app, cr, p);
+    g80_safety_draw(&app->safety, cr);
 }
 
 /* ---------------------------------------------------------------- Input Callbacks */
@@ -1784,9 +1835,20 @@ static void on_jog(bs_app *app, int detents)
     else if (app->view == VIEW_READER) scroll_pixels(app, detents * JOG_READER_STEP);
 }
 
+static void on_parked(g80_app *a, int parked, void *ud)
+{
+    bs_app *app = ud;
+    (void)a;
+    g80_safety_on_parked(&app->safety, parked);
+    if (g80_safety_is_blocking(&app->safety) && app->view == VIEW_VIDEO) {
+        close_video(app);
+    }
+}
+
 static void on_key(g80_app *a, g80_key key, g80_keystate state, int n, void *ud)
 {
     bs_app *app = ud;
+    if (g80_safety_on_key(&app->safety, key, state, n)) return;
     if (state != G80_PRESS && state != G80_LONG) return;
 
     if (key == G80_KEY_JOG) {
@@ -1865,6 +1927,7 @@ static void on_pointer(g80_app *a, g80_ptr kind, int x, int y, void *ud)
 {
     (void)a;
     bs_app *app = ud;
+    if (g80_safety_on_pointer(&app->safety, kind, x, y)) return;
     if (kind == G80_PTR_DOWN) {
         app->ptr_down = 1;
         app->dragging = 0;
@@ -1897,6 +1960,7 @@ static void on_pointer(g80_app *a, g80_ptr kind, int x, int y, void *ud)
 static void on_tap(g80_app *a, int x, int y, void *ud)
 {
     bs_app *app = ud;
+    if (g80_safety_on_tap(&app->safety, x, y)) return;
     if (app->suppress_tap) {
         app->suppress_tap = 0;
         return;
@@ -1968,6 +2032,7 @@ static void on_fg(g80_app *a, void *ud)
     int nl = resolve_light(app);
     if (nl != app->light) {
         app->light = nl;
+        sync_safety_theme(app);
     }
     g80_redraw(a);
 }
@@ -2023,6 +2088,10 @@ int main(int argc, char **argv)
         return 1;
     }
     app.light = resolve_light(&app);
+    {
+        g80_safety_style sst = broadsheet_safety_style(app.light);
+        g80_safety_init(&app.safety, a, "broadsheet", &sst);
+    }
     app.nsec_scroll = app.store->nsections > 0 ? app.store->nsections : 1;
     app.feed_scroll = calloc((size_t)app.nsec_scroll, sizeof(int));
 
@@ -2042,6 +2111,7 @@ int main(int argc, char **argv)
         .on_bg = on_bg,
         .on_quit = on_quit,
         .on_lang = NULL,
+        .on_parked = on_parked,
     };
     return g80_run(a, &cb, &app);
 }
