@@ -154,7 +154,10 @@ cmp -s "$T/run/03_reader_top.png" "$T/run/04_reader_scrolled.png" && fail "reade
 cmp -s "$T/run/04_reader_scrolled.png" "$T/run/05_options_open.png" && fail "menu did not open options"
 cmp -s "$T/run/05_options_open.png" "$T/run/06_theme_toggled.png" && fail "theme toggle did not change screen"
 tail -1 "$T/run/proto.txt" | grep -q '^back-unhandled$' || fail "BACK on front must send back-unhandled"
-grep -q '"s1"' "$T/save/library.json" || fail "library.json did not record s1 as read"
+if ! grep -q '"s1"' "$T/save/library.json" 2>/dev/null; then
+    for f in "$T/save/library.json" "$T/run/proto.txt" "$T"/log/*; do echo "--- $f" >&2; tail -40 "$f" >&2 2>/dev/null; done
+    fail "library.json did not record s1 as read"
+fi
 
 echo "== safety disclaimer test (not in P, passenger ack deposit)"
 mkdir -p "$T/safety_run"
